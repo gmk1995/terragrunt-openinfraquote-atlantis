@@ -66,9 +66,9 @@ workflows:
           fi
       # ---- Cost estimation comment ----
       - run: /tmp/oiq match --pricesheet /tmp/prices.csv $SHOWFILE | /tmp/oiq price --format=atlantis-comment
-    apply:
-      steps:
-      - run: terragrunt apply $PLANFILE
+        #apply:
+        #steps:
+        #- run: terragrunt apply $PLANFILE
     import:
       steps:
       - env:
