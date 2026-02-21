@@ -9,7 +9,9 @@ RUN apt-get update && apt-get install -y \
     ca-certificates \
     awscli \
     && rm -rf /var/lib/apt/lists/*
-
+RUN curl -Lo /usr/local/bin/terragrunt \
+    https://github.com/gruntwork-io/terragrunt/releases/latest/download/terragrunt_linux_amd64 \
+    && chmod +x /usr/local/bin/terragrunt
 # Ensure correct ownership
 RUN chown -R atlantis:atlantis /home/atlantis \
 && mkdir -p /home/atlantis/.aws
