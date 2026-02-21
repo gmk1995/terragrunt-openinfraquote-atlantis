@@ -1,0 +1,82 @@
+---
+automerge: false
+parallel_apply: false
+parallel_plan: false
+projects:
+- autoplan:
+    enabled: true
+    when_modified:
+    - '*.hcl'
+    - '*.tf*'
+    - 'sample/main.tf'
+  dir: infrastructure/live/dev/s3 
+  name: openinfraquote-dev_testing
+  workflow: terragrunt
+version: 3
+workflows:
+  terragrunt:
+    plan:
+      steps:
+      - env:
+          # Reduce Terraform suggestion output
+          name: TF_IN_AUTOMATION
+          value: 'true'
+      - run: terragrunt plan -no-color -out=$PLANFILE
+      - run: terraform show -json $PLANFILE > $SHOWFILE
+      # ---- Install OpenInfraQuote ----
+      - run: |
+          ARCH=$(uname -m)
+          if [ "$ARCH" = "x86_64" ]; then
+            OIQ_ARCH="amd64"
+          elif [ "$ARCH" = "aarch64" ]; then
+            OIQ_ARCH="arm64"
+          else
+            exit 1
+          fi
+          LATEST_VERSION=$(curl -s https://api.github.com/repos/terrateamio/openinfraquote/releases/latest | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+          NEED_UPDATE=true
+          if [ -f "/tmp/oiq" ]; then
+            INSTALLED_VERSION=$(/tmp/oiq --version | sed 's/^v//')
+            if [ "$INSTALLED_VERSION" = "$LATEST_VERSION" ]; then
+              NEED_UPDATE=false
+            fi
+          fi
+          if $NEED_UPDATE; then
+            OIQ_TAR_URL="https://github.com/terrateamio/openinfraquote/releases/download/v${LATEST_VERSION}/oiq-linux-${OIQ_ARCH}-v${LATEST_VERSION}.tar.gz"
+            curl -sL "$OIQ_TAR_URL" -o /tmp/oiq.tar.gz
+            tar -xzf /tmp/oiq.tar.gz -C /tmp
+            chmod +x /tmp/oiq
+          fi
+      # ---- Download pricing sheet ----
+      - run: |
+          PRICE_FILE="/tmp/prices.csv"
+          PRICE_GZ_FILE="/tmp/prices.csv.gz"
+          NEED_UPDATE=true
+          if [ -f "$PRICE_FILE" ]; then
+            LAST_MODIFIED=$(stat -c %Y "$PRICE_FILE")
+            NOW=$(date +%s)
+            AGE=$(( (NOW - LAST_MODIFIED) / 86400 ))
+            if [ "$AGE" -lt 7 ]; then
+              NEED_UPDATE=false
+            fi
+          fi
+          if $NEED_UPDATE; then
+            curl -s https://oiq.terrateam.io/prices.csv.gz -o "$PRICE_GZ_FILE"
+            gunzip -f "$PRICE_GZ_FILE"
+          fi
+      # ---- Cost estimation comment ----
+      - run: /tmp/oiq match --pricesheet /tmp/prices.csv $SHOWFILE | /tmp/oiq price --format=atlantis-comment
+    apply:
+      steps:
+      - run: terragrunt apply $PLANFILE
+    import:
+      steps:
+      - env:
+          name: TF_VAR_author
+          value: 'git show -s --format="%ae" $HEAD_COMMIT'
+      - run: terragrunt import -input=false -no-color $(printf '%s' $COMMENT_ARGS | sed 's/,/ /' | tr -d '\')
+
+        
+    apply:
+      steps:
+        - run: terragrunt apply -no-color $PLANFILE
