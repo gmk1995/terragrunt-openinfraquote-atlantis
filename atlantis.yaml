@@ -22,7 +22,7 @@ workflows:
           name: TF_IN_AUTOMATION
           value: 'true'
       - run: terragrunt plan -no-color -out=$PLANFILE
-      - run: terraform show -json $PLANFILE > $SHOWFILE
+      - run: terragrunt show -json $PLANFILE > $SHOWFILE
       # ---- Install OpenInfraQuote ----
       - run: |
           ARCH=$(uname -m)
